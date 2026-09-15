@@ -40,6 +40,11 @@ type State struct {
 	// reason as Waiting.
 	Timing json.RawMessage `json:"timing,omitempty"`
 
+	// LooseVerse is a passage put on the screen without being added to the
+	// service: the verse the pastor asks for mid-sermon. While it is set, it
+	// is what the projector shows, over the running order.
+	LooseVerse json.RawMessage `json:"loose_verse,omitempty"`
+
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
@@ -55,11 +60,11 @@ func (r *Repo) Get(ctx context.Context, userID uuid.UUID) (State, error) {
 	err := r.pool.QueryRow(ctx, `
 		select collection_id, current_item_index, current_slide_index, is_live,
 		       blank_screen, countdown_active, countdown_end, overlay_visible,
-		       overlay_text, stage_message, waiting, timing, updated_at
+		       overlay_text, stage_message, waiting, timing, loose_verse, updated_at
 		from presentation_state where user_id = $1`, userID,
 	).Scan(&s.CollectionID, &s.CurrentItemIndex, &s.CurrentSlideIndex, &s.IsLive,
 		&s.BlankScreen, &s.CountdownActive, &s.CountdownEnd, &s.OverlayVisible,
-		&s.OverlayText, &s.StageMessage, &s.Waiting, &s.Timing, &s.UpdatedAt)
+		&s.OverlayText, &s.StageMessage, &s.Waiting, &s.Timing, &s.LooseVerse, &s.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return State{UpdatedAt: time.Now()}, nil
 	}
@@ -71,8 +76,8 @@ func (r *Repo) Upsert(ctx context.Context, userID uuid.UUID, s State) (State, er
 		insert into presentation_state (
 			user_id, collection_id, current_item_index, current_slide_index,
 			is_live, blank_screen, countdown_active, countdown_end,
-			overlay_visible, overlay_text, stage_message, waiting, timing
-		) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			overlay_visible, overlay_text, stage_message, waiting, timing, loose_verse
+		) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		on conflict (user_id) do update set
 			collection_id       = excluded.collection_id,
 			current_item_index  = excluded.current_item_index,
@@ -85,12 +90,13 @@ func (r *Repo) Upsert(ctx context.Context, userID uuid.UUID, s State) (State, er
 			overlay_text        = excluded.overlay_text,
 			stage_message       = excluded.stage_message,
 			waiting             = excluded.waiting,
-			timing              = excluded.timing
+			timing              = excluded.timing,
+			loose_verse         = excluded.loose_verse
 		returning updated_at`,
 		userID, s.CollectionID, s.CurrentItemIndex, s.CurrentSlideIndex,
 		s.IsLive, s.BlankScreen, s.CountdownActive, s.CountdownEnd,
 		s.OverlayVisible, s.OverlayText, s.StageMessage, nullableJSON(s.Waiting),
-		nullableJSON(s.Timing),
+		nullableJSON(s.Timing), nullableJSON(s.LooseVerse),
 	).Scan(&s.UpdatedAt)
 	return s, err
 }
