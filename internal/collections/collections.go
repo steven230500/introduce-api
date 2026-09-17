@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -410,10 +411,21 @@ func (r *Repo) UpdateItem(ctx context.Context, orgID, itemID uuid.UUID, in map[s
 		secs, _ := toIntPtr(v).(*int)
 		add("planned_secs", plannedOrNil(secs))
 	}
-	// A rename touches one key inside content_json, so it is merged rather than
-	// sent whole: the client would otherwise have to echo back the slide paths
-	// or the sermon points just to change the name, and any drift between what
-	// it holds and what is stored would silently overwrite the stored copy.
+	// Whatever touches content_json is merged rather than sent whole: a rename
+	// would otherwise have to echo back the slide paths or the sermon points
+	// just to change the name, and any drift between what the client holds and
+	// what is stored would silently overwrite the stored copy.
+	//
+	// Both go into one merge because Postgres refuses two assignments to the
+	// same column in one update.
+	merge := map[string]any{}
+	if v, ok := in["content"]; ok {
+		fields, isObject := v.(map[string]any)
+		if !isObject {
+			return httpx.Fail(http.StatusBadRequest, "bad_content", "el contenido debe ser un objeto")
+		}
+		maps.Copy(merge, fields)
+	}
 	if v, ok := in["title"]; ok {
 		title, isString := v.(string)
 		if !isString {
@@ -423,9 +435,16 @@ func (r *Repo) UpdateItem(ctx context.Context, orgID, itemID uuid.UUID, in map[s
 		if title == "" {
 			return httpx.Fail(http.StatusBadRequest, "bad_title", "el nombre no puede quedar vacío")
 		}
-		args = append(args, title)
+		merge["title"] = title
+	}
+	if len(merge) > 0 {
+		raw, err := json.Marshal(merge)
+		if err != nil {
+			return httpx.Fail(http.StatusBadRequest, "bad_content", "el contenido no es válido")
+		}
+		args = append(args, raw)
 		sets = append(sets, "content_json = coalesce(content_json, '{}'::jsonb) || "+
-			"jsonb_build_object('title', $"+strconv.Itoa(len(args))+"::text)")
+			"$"+strconv.Itoa(len(args))+"::jsonb")
 	}
 	if len(sets) == 0 {
 		return nil
