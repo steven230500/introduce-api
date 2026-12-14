@@ -107,7 +107,8 @@ var dashboardPage = template.Must(template.New("stats").Funcs(template.FuncMap{
   <h1>Estadísticas de Introduce</h1>
   <p class="nota">Descargas desde el sitio y copias de la app abiertas. Sin nombres ni direcciones IP, salvo lo que cada iglesia dio al registrarse.</p>
 
-  <h2>Descargas desde el sitio</h2>
+  <h2>Clics de descarga desde el sitio</h2>
+  <p class="nota">No confirman una descarga completa ni se vinculan a una instalación. Pueden incluir repeticiones y tráfico automático.</p>
   <div class="cifras">
     <div class="cifra"><b>{{.Downloads.Week}}</b><span>últimos 7 días</span></div>
     <div class="cifra"><b>{{.Downloads.Month}}</b><span>últimos 30 días</span></div>
@@ -124,8 +125,12 @@ var dashboardPage = template.Must(template.New("stats").Funcs(template.FuncMap{
     </div>
   </div>
 
-  <h2>Copias de la app en uso</h2>
-  <p class="nota">Computadoras distintas que abrieron la app. Solo cuentan las de la versión 1.0.2 en adelante.</p>
+  <h2>Del primer inicio al uso recurrente</h2>
+  <p class="nota">Cada columna agrupa instalaciones por su primera apertura observada con el nuevo seguimiento, incluso tras actualizar. Solo cuentan las etapas alcanzadas en orden en la misma instalación. Quien ya tiene cuenta puede saltarse el registro.</p>
+  {{template "tabla" (rows "Etapa" "text" .Funnel)}}
+  <p class="nota">El regreso exige volver a abrir la app al menos 24 horas después de llegar al presentador y entrar de nuevo en él. Dejar la app abierta no basta.</p>
+  <h2>Copias que usaron el presentador</h2>
+  <p class="nota">Incluye cuentas existentes y versiones desde la 1.0.2. Una sesión abierta también informa cada 24 horas.</p>
   <div class="cifras">
     <div class="cifra"><b>{{.Copies.Week}}</b><span>abiertas en 7 días</span></div>
     <div class="cifra"><b>{{.Copies.Month}}</b><span>abiertas en 30 días</span></div>

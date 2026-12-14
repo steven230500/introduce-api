@@ -36,6 +36,38 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+func TestFunnelCountsOrderedStagesByFirstLaunch(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	stages := []string{"app_launch", "signup_started", "signup_completed", "app_open", "app_launch", "app_open"}
+	for index, length := range []int{1, 2, 3, 4, 5, 6} {
+		install := uuid.New()
+		for step, name := range stages[:length] {
+			hours := []int{72, 71, 70, 69, 44, 43}[step]
+			if index == 5 && step == 0 {
+				hours = 800
+			}
+			if _, err := pool.Exec(ctx, `insert into app_events(name,install_id,created_at) values ($1,$2,now()-$3 * interval '1 hour')`, name, install, hours); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := pool.Exec(ctx, `insert into app_events(name,install_id,created_at)
+		select 'app_open', install_id, now() from app_events where name='app_open' and created_at < now()-interval '48 hours'
+		and install_id in (select install_id from app_events where name='app_launch' group by install_id having count(*)=1)`); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := NewRepo(pool).Summarize(ctx)
+	if err != nil || len(summary.Funnel) != 5 {
+		t.Fatalf("funnel: %+v, %v", summary.Funnel, err)
+	}
+	for index, total := range []int{6, 5, 4, 3, 1} {
+		if got := summary.Funnel[index]; got.Total != total || got.Week != total-1 || got.Month != total-1 {
+			t.Fatalf("stage %d: %+v", index, got)
+		}
+	}
+}
+
 func TestACopyOpenedManyTimesIsOneCopy(t *testing.T) {
 	pool := testPool(t)
 	repo := NewRepo(pool)

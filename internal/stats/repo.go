@@ -64,6 +64,7 @@ type Church struct {
 
 // Summary is everything the dashboard shows.
 type Summary struct {
+	Funnel                []Row
 	Downloads             Windows
 	DownloadsByPlatform   []Row
 	DownloadsByCountry    []Row
@@ -81,6 +82,9 @@ type Summary struct {
 func (r *Repo) Summarize(ctx context.Context) (Summary, error) {
 	var s Summary
 	var err error
+	if s.Funnel, err = r.rows(ctx, funnelQuery); err != nil {
+		return s, err
+	}
 
 	if err = r.pool.QueryRow(ctx, `
 		select count(*) filter (where created_at > now() - interval '7 days'),
@@ -128,6 +132,42 @@ func (r *Repo) Summarize(ctx context.Context) (Summary, error) {
 	).Scan(&s.Accounts, &s.AccountsWithoutChurch)
 	return s, err
 }
+
+const funnelQuery = `
+	with launches as (
+		select install_id, min(created_at) as first_seen
+		from app_events where name = 'app_launch' and install_id is not null
+		group by install_id
+	), started as (
+		select install_id, min(created_at) as started_at
+		from launches join app_events using (install_id)
+		where name = 'signup_started' and created_at >= first_seen group by install_id
+	), completed as (
+		select install_id, min(created_at) as completed_at
+		from started join app_events using (install_id)
+		where name = 'signup_completed' and created_at >= started_at group by install_id
+	), ready as (
+		select install_id, min(created_at) as ready_at
+		from completed join app_events using (install_id)
+		where name = 'app_open' and created_at >= completed_at group by install_id
+	), reopened as (
+		select install_id, min(created_at) as reopened_at
+		from ready join app_events using (install_id)
+		where name = 'app_launch' and created_at >= ready_at + interval '24 hours' group by install_id
+	), retained as (
+		select distinct install_id from reopened join app_events using (install_id)
+		where name = 'app_open' and created_at >= reopened_at
+	), progress as (
+		select first_seen, case when ret.install_id is not null then 5 when ready_at is not null then 4
+			when completed_at is not null then 3 when started_at is not null then 2 else 1 end as stage
+		from launches left join started using (install_id) left join completed using (install_id)
+		left join ready using (install_id) left join retained ret using (install_id)
+	)
+	select label, count(first_seen) filter (where first_seen > now() - interval '7 days'),
+	       count(first_seen) filter (where first_seen > now() - interval '30 days'), count(first_seen)
+	from (values (1,'Primera apertura observada'), (2,'Registro iniciado'), (3,'Cuenta creada'),
+	             (4,'Presentador con iglesia'), (5,'Regreso tras 24 h o más')) as steps(num,label)
+	left join progress on stage >= num group by num,label order by num`
 
 // The column is one of three fixed names chosen in this file, never input.
 func downloadsBy(column string) string {

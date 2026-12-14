@@ -125,11 +125,23 @@ func TestAnOpenedCopyBeforeSigningInIsCountedWithoutAChurch(t *testing.T) {
 	}
 }
 
+func TestFunnelEventsCarryNoChurch(t *testing.T) {
+	_, events, router := newTestHandler("", Summary{})
+	ctx := auth.WithIdentity(context.Background(), uuid.New(), uuid.New())
+	for index, name := range []string{"app_launch", "signup_started", "signup_completed"} {
+		res := postEvent(router, `{"name":"`+name+`","platform":"macos","app_version":"1.7.0","install_id":"`+uuid.NewString()+`"}`, ctx)
+		if res.Code != http.StatusNoContent || events.recorded[index].Name != name || events.recorded[index].OrgID != nil {
+			t.Fatalf("%s: %d, %+v", name, res.Code, events.recorded)
+		}
+	}
+}
+
 func TestOnlyTheEventsTheServerKnowsAreAccepted(t *testing.T) {
 	_, events, router := newTestHandler("", Summary{})
 	install := uuid.NewString()
 
 	for _, body := range []string{
+		`{"name":"download","platform":"macos","app_version":"1.0.2","install_id":"` + install + `"}`,
 		`{"name":"clicked_everything","platform":"macos","app_version":"1.0.2","install_id":"` + install + `"}`,
 		`{"name":"app_open","platform":"toaster","app_version":"1.0.2","install_id":"` + install + `"}`,
 		`{"name":"app_open","platform":"macos","app_version":"<script>","install_id":"` + install + `"}`,

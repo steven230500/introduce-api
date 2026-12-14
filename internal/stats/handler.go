@@ -92,9 +92,6 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 
 var versionPattern = regexp.MustCompile(`^[0-9A-Za-z.+-]{1,32}$`)
 
-// event takes the app's report that a copy was opened. The only name accepted
-// is app_open: this is not a general tracking endpoint, and a new kind of event
-// should be a decision made here, not something a client invents.
 func (h *Handler) event(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name       string    `json:"name"`
@@ -106,7 +103,9 @@ func (h *Handler) event(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if body.Name != "app_open" {
+	switch body.Name {
+	case "app_launch", "signup_started", "signup_completed", "app_open":
+	default:
 		httpx.WriteError(w, httpx.Fail(http.StatusBadRequest, "unknown_event", "evento desconocido"))
 		return
 	}
@@ -129,7 +128,7 @@ func (h *Handler) event(w http.ResponseWriter, r *http.Request) {
 		Country:    h.geo.Country(geo.ClientIP(r)),
 		InstallID:  &installID,
 	}
-	if orgID, ok := auth.OrgID(r.Context()); ok {
+	if orgID, ok := auth.OrgID(r.Context()); ok && body.Name == "app_open" {
 		e.OrgID = &orgID
 	}
 	if err := h.events.Record(r.Context(), e); err != nil {
