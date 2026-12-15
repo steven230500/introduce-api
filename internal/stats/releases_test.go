@@ -8,6 +8,25 @@ import (
 	"testing"
 )
 
+func TestInstallersTakePriorityRegardlessOfAssetOrder(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"assets":[
+			{"name":"Introduce-macOS-1.7.0.dmg","browser_download_url":"https://dl/mac.dmg"},
+			{"name":"Introduce-macOS-1.7.0.zip","browser_download_url":"https://dl/mac.zip"},
+			{"name":"Introduce-Windows-1.7.0.zip","browser_download_url":"https://dl/win.zip"},
+			{"name":"Introduce-Windows-Setup-1.7.0.exe","browser_download_url":"https://dl/setup.exe"},
+			{"name":"Introduce-Windows-Debug.exe","browser_download_url":"https://dl/debug.exe"}]}`))
+	}))
+	defer github.Close()
+	releases := NewReleases("owner/app")
+	releases.apiBase = github.URL
+	for platform, want := range map[string]string{"macos": "https://dl/mac.dmg", "windows": "https://dl/setup.exe"} {
+		if got := releases.AssetURL(context.Background(), platform); got != want {
+			t.Errorf("%s: got %q, want %q", platform, got, want)
+		}
+	}
+}
+
 func TestTheButtonGetsTheZipForItsPlatformFromTheLatestRelease(t *testing.T) {
 	var calls atomic.Int32
 	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

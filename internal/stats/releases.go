@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Releases finds the zip a download button should hand out: the one for that
+// Releases finds the package a download button should hand out: the one for that
 // platform in the latest GitHub release. Asset names carry the version, so a
 // fixed link cannot point at them.
 type Releases struct {
@@ -41,7 +41,7 @@ func (r *Releases) PageURL() string {
 	return "https://github.com/" + r.repo + "/releases/latest"
 }
 
-// AssetURL is the zip for platform ("macos" or "windows"). When GitHub cannot
+// AssetURL is the package for platform ("macos" or "windows"). When GitHub cannot
 // be reached and nothing was fetched before, it is the release page instead:
 // one more click is better than a broken button.
 func (r *Releases) AssetURL(ctx context.Context, platform string) string {
@@ -88,13 +88,18 @@ func (r *Releases) fetch(ctx context.Context) (map[string]string, error) {
 	assets := map[string]string{}
 	for _, asset := range release.Assets {
 		name := strings.ToLower(asset.Name)
-		if !strings.HasSuffix(name, ".zip") {
+		if asset.URL == "" {
 			continue
 		}
-		for _, platform := range []string{"macos", "windows"} {
-			if strings.Contains(name, platform) {
-				assets[platform] = asset.URL
-			}
+		switch {
+		case strings.HasPrefix(name, "introduce-macos-") && strings.HasSuffix(name, ".dmg"):
+			assets["macos"] = asset.URL
+		case strings.HasPrefix(name, "introduce-windows-setup-") && strings.HasSuffix(name, ".exe"):
+			assets["windows"] = asset.URL
+		case strings.HasPrefix(name, "introduce-macos-") && strings.HasSuffix(name, ".zip") && assets["macos"] == "":
+			assets["macos"] = asset.URL
+		case strings.HasPrefix(name, "introduce-windows-") && strings.HasSuffix(name, ".zip") && assets["windows"] == "":
+			assets["windows"] = asset.URL
 		}
 	}
 	return assets, nil

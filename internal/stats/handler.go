@@ -66,7 +66,7 @@ func platformFrom(param string) (string, bool) {
 }
 
 // download counts one press of a download button and sends the browser on to
-// the zip. Counting never stands in the way of the download: if the insert
+// the package. Counting never stands in the way of the download: if the insert
 // fails the redirect still happens.
 func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 	platform, ok := platformFrom(chi.URLParam(r, "platform"))
